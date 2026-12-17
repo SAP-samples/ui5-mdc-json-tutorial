@@ -2,17 +2,27 @@ on:
   push:
     branches:
       - main
+
+# Default for all jobs: read-only. Write access is granted only to the deploy job.
+permissions:
+  contents: read
+
 jobs:
-  deploy-pages:
-      runs-on: ubuntu-latest
-      permissions:
-        contents: write
-      steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+  # Untrusted step: installs registry packages and builds the exercises.
+  # Holds only a read-only token and never sees a write-scoped GITHUB_TOKEN.
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
           cache: 'npm'
-          cache-dependency-path: 'u1/ex0/package-lock.json'
+          cache-dependency-path: 'u1/ex*/package-lock.json'
 
       - name: Install and build exercises
         run: |
@@ -22,13 +32,38 @@ jobs:
           for dir in ./u1/ex*/; do
               mkdir -p gh-pages/u1/$(basename "$dir")
               pushd "$dir"
-              npm install
+              # npm ci: install exactly what the committed lockfile pins (integrity-checked),
+              # --ignore-scripts: do not run dependency lifecycle scripts (preinstall/postinstall)
+              npm ci --ignore-scripts
               npm run build
               mv dist ../../gh-pages/u1/$(basename "$dir")
               popd
           done
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gh-pages
+          path: gh-pages
+          if-no-files-found: error
+          retention-days: 1
+
+  # Privileged step: no npm install, no third-party code from the registry.
+  # Only publishes the artifact produced by the build job.
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency: deploy-pages-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      # The deploy action requires a checked-out repository to push the gh-pages branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gh-pages
+          path: gh-pages
+
       - name: Deploy 🚀
-        uses: JamesIves/github-pages-deploy-action@v4
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: gh-pages

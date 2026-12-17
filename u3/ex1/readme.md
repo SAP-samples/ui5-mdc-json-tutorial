@@ -54,7 +54,9 @@ Update the `index.html` to use this loader instead of directly loading Component
 ###### index.html
 ```html
 <script id="sap-ui-bootstrap"
-        src="https://sdk.openui5.org/1.144.0/resources/sap-ui-core.js"
+    src="https://sdk.openui5.org/1.144.0/resources/sap-ui-core.js"
+    integrity="sha384-vxoCpEhmGHf3lNmYr0QTPu3JVBMGIDL5FY2iMXkmpEa4ZgG9DG4Xssz6TpAjrk2O"
+    crossorigin="anonymous"
     data-sap-ui-theme="sap_horizon"
     data-sap-ui-resourceroots='{
         "mdc.tutorial": "./"
