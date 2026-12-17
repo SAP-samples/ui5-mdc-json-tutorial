@@ -308,15 +308,43 @@ JSONGeomapDelegate.getProvider = function() {
 
 ## Step 2: Prepare a bridge for worker
 As MDC Geomap uses the `sap.ui.geomap` library — built on top of the SAP Geomap Web Component and requiring a Web Worker — and because strict CSP policies apply, we need to create a "bridge" to enable the Web Worker
-This is achievable by simply creating a "worker.js" in the webapp root with the following:
+This is achievable by creating a "worker.js" in the webapp root. The bridge receives the worker URL via the `?worker=` query parameter and only loads it if it is the MapLibre CSP worker shipped with `sap.ui.geomap`, served from the app's own origin or an official UI5 CDN:
 ```js
-importScripts(new URLSearchParams(self.location.search).get("worker"));
+(function () {
+	"use strict";
+
+	var ALLOWED_ORIGINS = [
+		self.location.origin,
+		"https://sdk.openui5.org",
+		"https://ui5.sap.com"
+	];
+	var ALLOWED_PATH = /^(\/[A-Za-z0-9._-]+)*\/resources\/sap\/ui\/geomap\/thirdparty\/maplibre-gl-csp-worker\.js$/;
+
+	var sRequested = new URLSearchParams(self.location.search).get("worker");
+	var oUrl;
+	try {
+		oUrl = new URL(sRequested, self.location.href);
+	} catch (e) {
+		throw new Error("Geomap worker bridge: invalid worker URL");
+	}
+
+	if ((oUrl.protocol !== "https:" && oUrl.origin !== self.location.origin)
+		|| ALLOWED_ORIGINS.indexOf(oUrl.origin) === -1
+		|| oUrl.username || oUrl.password
+		|| !ALLOWED_PATH.test(oUrl.pathname)) {
+		throw new Error("Geomap worker bridge: worker URL not allowed: " + oUrl.origin + oUrl.pathname);
+	}
+
+	importScripts(oUrl.href);
+})();
 ```
+
+>⚠️ Never pass the query parameter straight to `importScripts` - that would execute any script URL placed in the query string under the application's origin. If your app loads UI5 from a different host, add that origin to `ALLOWED_ORIGINS`.
 
 To elaborate a bit - since Geomap uses Web Workers internally, in environments with a strict Content Security Policy (CSP) the worker must be loaded by the application.
 We create a "bridge" between the library and the application so the SAP Geomap Web Component can automatically discover and use the worker URL.
 
-The library provides the path of the worker to be loaded and passes it to "worker.js" on app side which simply loads it using `importScripts`.
+The library provides the path of the worker to be loaded and passes it to "worker.js" on app side, which validates it against the allowlist and then loads it using `importScripts`.
 
 ## Step 3: Use the MDC Geomap
 
